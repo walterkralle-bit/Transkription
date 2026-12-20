@@ -1,3 +1,4 @@
+import { speechMode } from "./speech.mjs";
 import { ask, generator, makeContext, models, presets } from "./analysis.mjs";
 
 const $ = id => document.getElementById(id);
@@ -15,6 +16,15 @@ export function readKey(provider) {
   return sessionStorage.getItem(name) || localStorage.getItem(name) || "";
 }
 
+function showSpeechMode() {
+  const local = $("speech").value === "local";
+  $("language-field").hidden = !local;
+  $("speech-info").textContent = local
+    ? "Audio bleibt auf diesem Gerät. Beim ersten Mal werden rund 100 MB für die Spracherkennung geladen. Lange Aufnahmen können auf Mobilgeräten länger dauern."
+    : "Audio wird zur Transkription an OpenAI gesendet. Es fallen API-Kosten an.";
+  $("followup-speech").textContent = local ? "Spracherkennung lokal im Browser" : "Spracherkennung über OpenAI";
+}
+
 function updateKeys() {
   const saved = [];
   for (const [provider, label] of Object.entries(providers)) {
@@ -23,7 +33,11 @@ function updateKeys() {
     $(provider).placeholder = present ? "Gespeichert · zum Ersetzen neu eingeben" : provider === "openai" ? "sk-…" : "sk-ant-…";
     $("remove-" + provider).hidden = !present;
   }
-  $("key-state").textContent = saved.length ? saved.join(" · ") : "Einrichten";
+  $("key-state").textContent = saved.length ? "✓ " + saved.join(" · ") : "Einrichten";
+  const hasOpenAI = Boolean(readKey("openai"));
+  $("cloud-option").disabled = !hasOpenAI;
+  $("speech").value = speechMode(hasOpenAI, localStorage.getItem("transcription.speech"));
+  showSpeechMode();
 }
 
 function setupKey(provider, label) {
@@ -69,6 +83,10 @@ function setupKey(provider, label) {
       }
       const scope = persist.checked ? "auf diesem Gerät" : "für diesen Tab";
       feedback.textContent = remove ? `${label} entfernt.` : `${label} ${scope} gespeichert.`;
+      if (!remove) {
+        $("keys").open = false;
+        $("keys").querySelector("summary").focus();
+      }
     } catch {
       feedback.textContent = "Speicherung fehlgeschlagen. Bitte Browsereinstellungen prüfen.";
     }
@@ -178,6 +196,10 @@ function commit(remove) {
 export function setupSettings(onChange) {
   for (const [id, label] of Object.entries(providers)) setupKey(id, label);
   updateKeys();
+  $("speech").onchange = () => {
+    showSpeechMode();
+    localStorage.setItem("transcription.speech", $("speech").value);
+  };
   $("keys").open = !readKey("openai") && !readKey("anthropic");
   modelSelect.replaceChildren(...models.map(m => new Option(m.name, m.id)));
   const last = localStorage.getItem("transcription.model");

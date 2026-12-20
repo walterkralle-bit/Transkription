@@ -4,7 +4,7 @@
 
 ## Einstieg
 
-1. **API-Schlüssel** öffnen. Für Audio einen OpenAI-Key hinterlegen. Für die Textauswertung wahlweise OpenAI oder einen eigenen Anthropic-Key verwenden. Keine Abos oder Passwörter eintragen.
+1. **API-Schlüssel** öffnen. Für die Textauswertung wahlweise einen OpenAI- oder einen Anthropic-Key (Claude) hinterlegen. Für reine Transkription ist kein Schlüssel nötig: **Spracherkennung → Lokal im Browser** läuft auf deinem Gerät. Optional steht mit OpenAI-Key **OpenAI Whisper** zur Wahl. Nach dem Speichern klappt das Schlüsselfeld automatisch zu. Keine Abos oder Passwörter eintragen.
 2. **Bereich** wählen: „Nur Transkript“ verzichtet auf die Auswertung, „Allgemein“ fasst fachneutral zusammen, „Wärmepumpenberatung“ nutzt den bisherigen Energieberatungs-Prompt.
 3. **Audio** aufnehmen bzw. hochladen oder über **Text einfügen** ein bestehendes Transkript auswerten. Im Textmodus genügt der Schlüssel des gewählten Textmodells.
 4. Zum Wechseln von Bereich oder Modell nach der Transkription **Neu auswerten** wählen. Dabei wird nur das vorliegende Transkript gesendet, kein Audio. Rückfragen verwenden den Bereich und das Modell der angezeigten Zusammenfassung, auch nach einer Änderung der Auswahl.
@@ -17,7 +17,7 @@ Textmodell auswählen → **+ Neuer Bereich** → Name und kurze Beschreibung ei
 
 - Schlüssel gelten standardmäßig für den Tab (sessionStorage), optional dauerhaft (localStorage). Bisher gespeicherte OpenAI-Keys bleiben nutzbar. Über **Entfernen** lässt sich der Schlüssel aus diesem Tab und dem dauerhaften Speicher entfernen.
 - Browserspeicher ist kein sicherer Tresor: Skripte derselben Origin können die Schlüssel lesen. Nur auf vertrauenswürdigen Geräten und mit begrenzten API-Budgets nutzen. Für gemeinsam genutzte Umgebungen einen abgesicherten Backend-Proxy einsetzen.
-- Audio geht nur an OpenAI. Die Textauswertung sendet das Transkript und den Systemprompt direkt an OpenAI oder Anthropic. Bei Rückfragen werden zusätzlich die bisherige Auswertung und die Ergänzung übermittelt. Kein automatischer Anbieterwechsel. API-Aufrufe können Kosten verursachen.
+- Bei lokaler Spracherkennung verlässt Audio das Gerät nicht. Beim ersten Mal lädt der Browser rund 100 MB Modelldaten (Whisper base, quantisiert, von Hugging Face und jsDelivr) und legt sie im Browser-Cache ab; lokal ist weniger genau und auf Mobilgeräten langsamer als OpenAI Whisper. Nur bei **OpenAI Whisper** geht Audio an OpenAI. Die Textauswertung sendet das Transkript und den Systemprompt direkt an OpenAI oder Anthropic. Bei Rückfragen werden zusätzlich die bisherige Auswertung und die Ergänzung übermittelt. Kein automatischer Anbieterwechsel. API-Aufrufe können Kosten verursachen.
 - Bereiche, Modellwahl und Bereichsauswahl bleiben lokal im Browser. Transkripte und Antworten speichert die App nicht dauerhaft. Ergebnisse vor dem Schließen kopieren. Nur mit Einwilligung aufnehmen und übermitteln.
 
 ## Lange Aufnahmen und große Uploads

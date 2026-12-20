@@ -13,6 +13,7 @@ import {
 } from "./audio-utils.mjs";
 import { prepareAudioUpload } from "./audio-transcoder.mjs";
 
+import { localTranscript } from "./speech.mjs";
 import { ask } from "./analysis.mjs";
 import { setupSettings, context, requireKey, connection } from "./settings.mjs";
 
@@ -86,7 +87,7 @@ function updateRunState() {
     const file = fileInput.files[0];
     sourceHint.hidden = false;
     sourceHint.textContent = `Datei: ${file.name} (${formatBytes(file.size)})${
-      isPreparedUploadRequired(file) ? " – wird vor dem Upload im Browser geteilt" : ""
+      isPreparedUploadRequired(file) ? " – wird im Browser geteilt" : ""
     }`;
   } else {
     sourceHint.hidden = true;
@@ -314,7 +315,17 @@ function showPreparationProgress(phase, value) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function transcribe(file, key, fallbackName) {
+function speechClient() {
+  if ($("speech").value === "local") {
+    const language = $("language").value;
+    return (file, _name, label = "Rückfrage") =>
+      localTranscript(file, language, message => showStatus(label + " · " + message, true));
+  }
+  const key = requireKey("openai");
+  return (file, name) => transcribeCloud(file, key, name);
+}
+
+async function transcribeCloud(file, key, fallbackName) {
   assertTranscriptionPart(file);
   const name = file.name || fallbackName || `recording.${extensionForMime(file.type)}`;
 
@@ -370,7 +381,7 @@ async function run(reuse = false) {
   const area = context();
   let preparedUpload = null;
   try {
-    const key = !reuse && !textMode ? requireKey("openai") : null;
+    const transcribe = !reuse && !textMode ? speechClient() : null;
     const client = area.prompt ? connection() : null;
     setBusy(true);
     if (reuse) {
@@ -394,8 +405,8 @@ async function run(reuse = false) {
         const extension = extensionForMime(recordedBlobs[index].type);
         transcripts.push(await transcribe(
           recordedBlobs[index],
-          key,
           `recording-${index + 1}.${extension}`,
+          `Abschnitt ${index + 1} von ${recordedBlobs.length}`,
         ));
         transcriptArea.value = transcripts.join("\n\n");
         transcriptCard.hidden = false;
@@ -410,7 +421,7 @@ async function run(reuse = false) {
         );
         const part = await preparedUpload.takePart(index);
         showStatus(`Transkribiere Abschnitt ${index + 1} von ${preparedUpload.count}...`, true, index / preparedUpload.count);
-        transcripts.push(await transcribe(part, key, `upload-${index + 1}.wav`));
+        transcripts.push(await transcribe(part, `upload-${index + 1}.wav`, `Abschnitt ${index + 1} von ${preparedUpload.count}`));
         transcriptArea.value = transcripts.join("\n\n");
         transcriptCard.hidden = false;
       }
@@ -438,11 +449,11 @@ async function runFollowup() {
   const file = followupRecordedBlob;
   try {
     const client = connection(result.model);
-    const key = file ? requireKey("openai") : null;
+    const transcribe = file ? speechClient() : null;
     setBusy(true);
     if (file) {
       showStatus("Transkribiere Rückfrage …", true);
-      const speech = await transcribe(file, key);
+      const speech = await transcribe(file);
       followupText.value = [followupText.value.trim(), speech].filter(Boolean).join("\n");
       followupRecordedBlob = null;
       followupRecordStatus.textContent = "";

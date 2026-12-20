@@ -227,3 +227,5 @@ p, #summary { overflow-wrap: anywhere; }
 }
 
 button { max-width: 100%; overflow-wrap: anywhere; }
+
+#speech-info { margin-bottom: 1rem; }

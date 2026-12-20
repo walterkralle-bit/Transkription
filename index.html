@@ -13,7 +13,7 @@
     <fieldset id="controls">
       <details class="card" id="keys">
         <summary>API-Schlüssel <span class="hint" id="key-state"></span></summary>
-        <p class="hint">Audio geht an OpenAI Whisper. Für Prompts, Zusammenfassungen und Rückfragen wählst du das Textmodell. API-Nutzung kann Kosten verursachen.</p>
+        <p class="hint">Lokal transkribieren geht ohne Schlüssel. Nur bei „OpenAI Whisper“ wird Audio an OpenAI gesendet. Für Prompts, Zusammenfassungen und Rückfragen wählst du das Textmodell. API-Nutzung kann Kosten verursachen.</p>
         <div id="providers"></div>
         <p class="hint">Neue Schlüssel gelten zunächst nur für diesen Tab. Dauerhafte Speicherung ist unverschlüsselt und für andere Seiten derselben Domain lesbar. Nur auf privaten Geräten verwenden.</p>
         <p id="key-feedback" role="status"></p>
@@ -37,11 +37,28 @@
           <button type="button" id="text-tab" aria-pressed="false">Text einfügen</button>
         </div>
         <div id="audio-panel">
+          <div class="grid">
+            <div>
+              <label for="speech">Spracherkennung</label>
+              <select id="speech">
+                <option value="local">Lokal im Browser</option>
+                <option value="openai" id="cloud-option">OpenAI Whisper</option>
+              </select>
+            </div>
+            <div id="language-field">
+              <label for="language">Sprache</label>
+              <select id="language">
+                <option value="de">Deutsch</option>
+                <option value="auto">Automatisch erkennen</option>
+              </select>
+            </div>
+          </div>
+          <p class="hint" id="speech-info"></p>
           <div class="record-row">
             <button id="record-btn" type="button" class="record">🎤 Aufnahme starten</button>
             <span id="record-status" class="record-status"></span>
           </div>
-          <p class="or-divider">– oder Datei hochladen –</p>
+          <p class="or-divider">– oder Datei auswählen –</p>
           <input type="file" id="audio-file" accept="audio/*,.m4a,.mp3,.wav,.webm,.ogg,.flac,.mp4" />
           <p id="source-hint" class="hint" hidden></p>
           <p class="hint">Audiodateien bis 5 Stunden werden unterstützt, auch über 250 MB. Die Datei wird abschnittsweise im Browser verarbeitet und transkribiert. Unterstützt: MP3, M4A/MP4, WAV, WebM, Ogg und FLAC. Währenddessen die Seite geöffnet lassen.</p>
@@ -81,6 +98,7 @@
         <button id="followup-record-btn" type="button" class="record">🎤 Rückfrage aufnehmen</button>
         <span id="followup-record-status" class="record-status"></span>
       </div>
+      <p class="hint" id="followup-speech"></p>
       <p id="followup-source-hint" class="hint" hidden></p>
       <button id="followup-run" type="button">Rückfrage auswerten</button>
     </section>
