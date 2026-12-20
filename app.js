@@ -1,7 +1,6 @@
 import {
   MAX_API_ATTEMPTS,
   RECORDING_SEGMENT_MS,
-  SUMMARY_TIMEOUT_MS,
   TARGET_AUDIO_BITS_PER_SECOND,
   TRANSCRIPTION_TIMEOUT_MS,
   assertTranscriptionPart,
@@ -14,17 +13,12 @@ import {
 } from "./audio-utils.mjs";
 import { prepareAudioUpload } from "./audio-transcoder.mjs";
 
-const KEY_STORAGE = "openai_api_key";
-const TRANSCRIBE_MODEL = "whisper-1";
-const SUMMARY_MODEL = "gpt-4o-mini";
+import { ask } from "./analysis.mjs";
+import { setupSettings, context, requireKey, connection } from "./settings.mjs";
 
+const TRANSCRIBE_MODEL = "whisper-1";
 const $ = (id) => document.getElementById(id);
 
-const apiKeyInput = $("api-key");
-const saveKeyBtn = $("save-key");
-const editKeyBtn = $("edit-key");
-const keyCollapsed = $("key-collapsed");
-const keyExpanded = $("key-expanded");
 const fileInput = $("audio-file");
 const runBtn = $("run");
 const recordBtn = $("record-btn");
@@ -61,39 +55,29 @@ let followupRecordedBlob = null;
 let followupRecordTimer = null;
 let followupRecordStartedAt = 0;
 
-function setKeyCollapsed(collapsed) {
-  keyCollapsed.hidden = !collapsed;
-  keyExpanded.hidden = collapsed;
-}
+let textMode = false;
+let result = null;
+let busy = false;
 
-function loadKey() {
-  const k = localStorage.getItem(KEY_STORAGE);
-  if (k) {
-    apiKeyInput.value = k;
-    setKeyCollapsed(true);
-  } else {
-    setKeyCollapsed(false);
-  }
+function setBusy(value) {
+  busy = value;
+  $("controls").disabled = value;
+  followupRecordBtn.disabled = followupText.disabled = value;
   updateRunState();
-}
-
-function saveKey() {
-  const k = apiKeyInput.value.trim();
-  if (!k) return;
-  localStorage.setItem(KEY_STORAGE, k);
-  flashStatus("API-Key gespeichert.");
-  setKeyCollapsed(true);
-  updateRunState();
-}
-
-function editKey() {
-  setKeyCollapsed(false);
-  apiKeyInput.focus();
 }
 
 function updateRunState() {
   const hasAudio = fileInput.files.length > 0 || recordedBlobs.length > 0;
-  runBtn.disabled = !hasAudio;
+  const raw = !context().prompt;
+  const recording = recordingStream || followupMediaRecorder?.state === "recording";
+  runBtn.disabled = busy || !!recording || (textMode ? !$("source-text").value.trim() : !hasAudio);
+  runBtn.textContent = textMode ? (raw ? "Text übernehmen" : "Text auswerten")
+    : (raw ? "Nur transkribieren" : "Transkribieren & auswerten");
+  $("reanalyze").hidden = raw;
+  $("reanalyze").textContent = "Neu auswerten · " + context().name;
+  $("reanalyze").disabled = busy || !!recording;
+  $("text-tab").disabled = !!recordingStream;
+  fileInput.disabled = !!recordingStream;
   if (recordedBlobs.length) {
     const totalBytes = recordedBlobs.reduce((sum, part) => sum + part.size, 0);
     sourceHint.hidden = false;
@@ -109,7 +93,7 @@ function updateRunState() {
   }
 
   const hasFollowupAudio = followupRecordedBlob !== null;
-  followupRunBtn.disabled = !apiKeyInput.value.trim() || (!followupText.value.trim() && !hasFollowupAudio);
+  followupRunBtn.disabled = busy || !!recording || (!followupText.value.trim() && !hasFollowupAudio);
   if (followupRecordedBlob) {
     followupSourceHint.hidden = false;
     followupSourceHint.textContent = `Rückfrage-Aufnahme bereit (${(followupRecordedBlob.size / 1024).toFixed(0)} KB)`;
@@ -177,6 +161,7 @@ async function toggleRecording() {
       recordStatus.textContent = fmtDuration(Date.now() - recordStartedAt);
     }, 250);
     startRecordingSegment();
+    updateRunState();
   } catch (e) {
     stream.getTracks().forEach((track) => track.stop());
     recordingStream = null;
@@ -295,6 +280,7 @@ async function toggleFollowupRecording() {
     };
 
     followupMediaRecorder.start(1000);
+    updateRunState();
     followupRecordStartedAt = Date.now();
     followupRecordBtn.classList.add("recording");
     followupRecordBtn.textContent = "⏹ Stoppen";
@@ -326,11 +312,6 @@ function showPreparationProgress(phase, value) {
   showStatus(status.label, true, status.progress);
 }
 
-function flashStatus(msg) {
-  showStatus(msg);
-  setTimeout(() => { statusCard.hidden = true; }, 2000);
-}
-
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function transcribe(file, key, fallbackName) {
@@ -345,16 +326,15 @@ async function transcribe(file, key, fallbackName) {
     const timer = setTimeout(() => controller.abort(), TRANSCRIPTION_TIMEOUT_MS);
     try {
       const res = await fetch("https://api.openai.com/v1/audio/transcriptions", {
-        method: "POST",
+        method: "POST", redirect: "error",
         headers: { Authorization: `Bearer ${key}` },
         body: fd,
         signal: controller.signal,
       });
       if (res.ok) return (await res.json()).text;
 
-      const err = await res.text();
       if (!isRetryableStatus(res.status) || attempt === MAX_API_ATTEMPTS) {
-        throw new Error(`Whisper-Fehler ${res.status}: ${err}`);
+        throw new Error(`Whisper-Fehler ${res.status}: Bitte OpenAI-Key, Guthaben und Audio prüfen.`);
       }
       await sleep(retryDelayMs(attempt, res.headers.get("Retry-After")));
     } catch (e) {
@@ -370,71 +350,41 @@ async function transcribe(file, key, fallbackName) {
   }
 }
 
-async function summarize(text, key) {
-  const body = JSON.stringify({
-    model: SUMMARY_MODEL,
-    messages: [
-      {
-        role: "system",
-        content:
-          "Rolle: Du bist Energieberater für erneuerbare Energien mit Spezialisierung auf Bestandsgebäude. Dein Fokus liegt auf Wärmepumpen sowie Solar- bzw. PV-Anlagen, und du bist dafür zuständig, diese in Häuser eingebaut zu bekommen.\n\nFasse das folgende Termin-/Gesprächstranskript aus dieser fachlichen Perspektive zusammen. Es kann sich um längere Gespräche (1–2 Stunden) handeln. Beschränke dich NICHT auf eine feste Anzahl Bulletpoints — verwende so viele Punkte wie nötig, um alle wichtigen Inhalte des Termins zu erfassen.\n\nWichtig: Korrigiere offensichtlich falsch transkribierte Fachbegriffe stillschweigend im Sinne (z.B. „Vermepompe“ → Wärmepumpe, JAZ, COP, kWp/kWh, Heizlast, KfW-/BAFA-Förderung, Pufferspeicher, Hybridanlage, Wallbox, Hydraulischer Abgleich etc.). Hebe hervor: Aufgaben, Termine, Zahlen, Entscheidungen sowie technisch/energetisch relevante Punkte (Anlagentypen, Leistung in kW/kWp, Speichergrößen, Förderungen, Sanierungsstand). Antworte auf Deutsch.",
-      },
-      { role: "user", content: text },
-    ],
-    temperature: 0.3,
-  });
-
-  for (let attempt = 1; attempt <= MAX_API_ATTEMPTS; attempt += 1) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), SUMMARY_TIMEOUT_MS);
-    try {
-      const res = await fetch("https://api.openai.com/v1/chat/completions", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-        body,
-        signal: controller.signal,
-      });
-      if (res.ok) {
-        const data = await res.json();
-        return data.choices?.[0]?.message?.content || "(keine Antwort)";
-      }
-      const err = await res.text();
-      if (!isRetryableStatus(res.status) || attempt === MAX_API_ATTEMPTS) {
-        throw new Error(`Summary-Fehler ${res.status}: ${err}`);
-      }
-      await sleep(retryDelayMs(attempt, res.headers.get("Retry-After")));
-    } catch (e) {
-      if (e.message?.startsWith("Summary-Fehler")) throw e;
-      if (attempt === MAX_API_ATTEMPTS) {
-        if (e.name === "AbortError") throw new Error("Zeitüberschreitung bei der Zusammenfassung.");
-        throw e;
-      }
-      await sleep(retryDelayMs(attempt));
-    } finally {
-      clearTimeout(timer);
-    }
-  }
+async function analyze(transcript, area, client) {
+  showStatus("Werte Transkript aus …", true);
+  const summary = await ask(client, area.prompt, transcript);
+  result = { area, model: client.model, transcript };
+  $("result-info").textContent = `${area.name} · ${client.model.name}`;
+  $("followup-info").textContent = `Mit Transkript und Zusammenfassung an ${client.model.name} · ${area.name}`;
+  summaryDiv.textContent = summary;
+  summaryCard.hidden = followupCard.hidden = false;
+  followupText.value = "";
+  followupRecordedBlob = null;
+  followupRecordStatus.textContent = "";
+  statusCard.hidden = true;
 }
 
-async function run() {
-  const key = apiKeyInput.value.trim();
+async function run(reuse = false) {
+  if (busy) return;
   const upload = fileInput.files[0];
-  if (!recordedBlobs.length && !upload) return;
-  if (!key) {
-    setKeyCollapsed(false);
-    showStatus("Bitte zuerst oben den OpenAI API-Key eingeben und speichern.");
-    apiKeyInput.focus();
-    return;
-  }
-
-  runBtn.disabled = true;
-  transcriptCard.hidden = true;
-  summaryCard.hidden = true;
+  const area = context();
   let preparedUpload = null;
-
   try {
+    const key = !reuse && !textMode ? requireKey("openai") : null;
+    const client = area.prompt ? connection() : null;
+    setBusy(true);
+    if (reuse) {
+      await analyze(transcriptArea.value, area, client);
+      return;
+    }
+    result = null;
+    transcriptCard.hidden = summaryCard.hidden = followupCard.hidden = true;
+    transcriptArea.value = "";
+    statusCard.hidden = true;
     const transcripts = [];
-    if (recordedBlobs.length) {
+    if (textMode) {
+      transcripts.push($("source-text").value.trim());
+    } else if (recordedBlobs.length) {
       for (let index = 0; index < recordedBlobs.length; index += 1) {
         showStatus(
           `Transkribiere Abschnitt ${index + 1} von ${recordedBlobs.length}...`,
@@ -447,6 +397,8 @@ async function run() {
           key,
           `recording-${index + 1}.${extension}`,
         ));
+        transcriptArea.value = transcripts.join("\n\n");
+        transcriptCard.hidden = false;
       }
     } else {
       preparedUpload = await prepareAudioUpload(upload, showPreparationProgress);
@@ -467,45 +419,45 @@ async function run() {
     transcriptArea.value = transcript;
     transcriptCard.hidden = false;
 
-    showStatus("Fasse zusammen...", true);
-    const summary = await summarize(transcript, key);
-    summaryDiv.textContent = summary;
-    summaryCard.hidden = false;
-    followupCard.hidden = false;
-
-    statusCard.hidden = true;
+    if (!transcript.trim()) throw new Error("Kein Text erkannt.");
+    if (client) await analyze(transcript, area, client);
+    else statusCard.hidden = true;
   } catch (e) {
     showStatus(e.message || String(e));
   } finally {
-    if (preparedUpload) await preparedUpload.cleanup();
-    updateRunState();
+    try {
+      if (preparedUpload) await preparedUpload.cleanup();
+    } finally {
+      setBusy(false);
+    }
   }
 }
 
 async function runFollowup() {
-  const key = apiKeyInput.value.trim();
-  const text = followupText.value.trim();
+  if (!result || busy) return;
   const file = followupRecordedBlob;
-  if (!key || (!text && !file)) return;
-
-  followupRunBtn.disabled = true;
-
   try {
-    let followup = text;
+    const client = connection(result.model);
+    const key = file ? requireKey("openai") : null;
+    setBusy(true);
     if (file) {
-      showStatus("Rückfrage transkribieren...", true);
-      followup = await transcribe(file, key);
-      followupText.value = followup;
+      showStatus("Transkribiere Rückfrage …", true);
+      const speech = await transcribe(file, key);
+      followupText.value = [followupText.value.trim(), speech].filter(Boolean).join("\n");
+      followupRecordedBlob = null;
+      followupRecordStatus.textContent = "";
     }
-    showStatus("Rückfrage auswerten...", true);
-    const reply = await summarize(`RÜCKFRAGE / FEHLENDE PUNKTE:\n${followup}`, key);
-    summaryDiv.textContent = reply;
-    summaryCard.hidden = false;
+    showStatus("Werte Rückfrage aus …", true);
+    const reply = await ask(client,
+      result.area.prompt + "\nBeantworte jetzt die Rückfrage bzw. arbeite die Ergänzung ein. Nutze das Transkript und die bisherige Auswertung als Quellen.",
+      JSON.stringify({ transkript: result.transcript, auswertung: summaryDiv.textContent, frage: followupText.value.trim() }));
+    summaryDiv.textContent += `\n\n${followupText.value.trim()}\n${reply}`;
+    followupText.value = "";
     statusCard.hidden = true;
   } catch (e) {
     showStatus(e.message || String(e));
   } finally {
-    updateRunState();
+    setBusy(false);
   }
 }
 
@@ -517,16 +469,26 @@ function copyToClipboard(text, btn) {
   });
 }
 
-saveKeyBtn.addEventListener("click", saveKey);
-editKeyBtn.addEventListener("click", editKey);
-apiKeyInput.addEventListener("input", updateRunState);
+setupSettings(updateRunState);
+for (const tab of ["audio", "text"]) {
+  $(tab + "-tab").onclick = () => {
+    textMode = tab === "text";
+    $("audio-tab").setAttribute("aria-pressed", String(!textMode));
+    $("text-tab").setAttribute("aria-pressed", String(textMode));
+    $("audio-panel").hidden = textMode;
+    $("text-panel").hidden = !textMode;
+    updateRunState();
+  };
+}
+$("source-text").addEventListener("input", updateRunState);
+$("reanalyze").onclick = () => run(true);
 fileInput.addEventListener("change", () => { recordedBlobs = []; updateRunState(); });
 recordBtn.addEventListener("click", toggleRecording);
-runBtn.addEventListener("click", run);
+runBtn.addEventListener("click", () => run());
 followupText.addEventListener("input", updateRunState);
 followupRecordBtn.addEventListener("click", toggleFollowupRecording);
 followupRunBtn.addEventListener("click", runFollowup);
 copyTranscriptBtn.addEventListener("click", () => copyToClipboard(transcriptArea.value, copyTranscriptBtn));
 copySummaryBtn.addEventListener("click", () => copyToClipboard(summaryDiv.textContent, copySummaryBtn));
 
-loadKey();
+updateRunState();

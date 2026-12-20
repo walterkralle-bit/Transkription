@@ -1,16 +1,24 @@
 # Transkriptions-App
 
-Web-App: Audio-Datei hochladen → automatische Transkription via OpenAI Whisper → KI-Zusammenfassung.
+[App öffnen](https://walterkralle-bit.github.io/Transkription/) · Browser-App ohne eigenes Backend.
 
-## Live
+## Einstieg
 
-https://walterkralle-bit.github.io/Transkription/
+1. **API-Schlüssel** öffnen. Für Audio einen OpenAI-Key hinterlegen. Für die Textauswertung wahlweise OpenAI oder einen eigenen Anthropic-Key verwenden. Keine Abos oder Passwörter eintragen.
+2. **Bereich** wählen: „Nur Transkript“ verzichtet auf die Auswertung, „Allgemein“ fasst fachneutral zusammen, „Wärmepumpenberatung“ nutzt den bisherigen Energieberatungs-Prompt.
+3. **Audio** aufnehmen bzw. hochladen oder über **Text einfügen** ein bestehendes Transkript auswerten. Im Textmodus genügt der Schlüssel des gewählten Textmodells.
+4. Zum Wechseln von Bereich oder Modell nach der Transkription **Neu auswerten** wählen. Dabei wird nur das vorliegende Transkript gesendet, kein Audio. Rückfragen verwenden den Bereich und das Modell der angezeigten Zusammenfassung, auch nach einer Änderung der Auswahl.
 
-## Setup
+## Eigene Bereiche
 
-1. Eigenen OpenAI API-Key bei [platform.openai.com](https://platform.openai.com/api-keys) erstellen.
-2. Auf der Seite den Key einfügen → "Speichern" (wird nur lokal im Browser gespeichert).
-3. Audio-Datei auswählen → "Transkribieren & Zusammenfassen".
+Textmodell auswählen → **+ Neuer Bereich** → Name und kurze Beschreibung eingeben → **Systemprompt generieren**. Nur Name und Beschreibung gehen an das gewählte Textmodell. Den Vorschlag prüfen und bei Bedarf anpassen oder selbst einen Prompt schreiben. Erst **Bereich speichern** übernimmt ihn lokal und wählt ihn aus. Eigene Bereiche lassen sich bearbeiten oder löschen; Vorlagen bleiben unverändert.
+
+## Datenschutz und Kosten
+
+- Schlüssel gelten standardmäßig für den Tab (sessionStorage), optional dauerhaft (localStorage). Bisher gespeicherte OpenAI-Keys bleiben nutzbar. Über **Entfernen** lässt sich der Schlüssel aus diesem Tab und dem dauerhaften Speicher entfernen.
+- Browserspeicher ist kein sicherer Tresor: Skripte derselben Origin können die Schlüssel lesen. Nur auf vertrauenswürdigen Geräten und mit begrenzten API-Budgets nutzen. Für gemeinsam genutzte Umgebungen einen abgesicherten Backend-Proxy einsetzen.
+- Audio geht nur an OpenAI. Die Textauswertung sendet das Transkript und den Systemprompt direkt an OpenAI oder Anthropic. Bei Rückfragen werden zusätzlich die bisherige Auswertung und die Ergänzung übermittelt. Kein automatischer Anbieterwechsel. API-Aufrufe können Kosten verursachen.
+- Bereiche, Modellwahl und Bereichsauswahl bleiben lokal im Browser. Transkripte und Antworten speichert die App nicht dauerhaft. Ergebnisse vor dem Schließen kopieren. Nur mit Einwilligung aufnehmen und übermitteln.
 
 ## Lange Aufnahmen und große Uploads
 
@@ -54,14 +62,13 @@ Die In-App-Aufnahme verwendet weiterhin ihr bisheriges Aufnahmeverfahren.
 
 **Datenschutz:** Die Originaldatei bleibt im Browser. Sie wird weder an jsDelivr
 noch an einen eigenen Server übertragen. Erst die erzeugten Audioabschnitte gehen
-sequenziell direkt vom Browser an `api.openai.com`. Der API-Key bleibt wie bisher
-im lokalen `localStorage` und wird nur im Authorization-Header an OpenAI verwendet.
+sequenziell direkt vom Browser an `api.openai.com`. Der OpenAI-Key wird im Authorization-Header an OpenAI gesendet.
 
 ## Stack
 
 - Vanilla HTML/CSS/JS (kein Build-Step)
 - Whisper-1 für Transkription
-- gpt-4o-mini für Zusammenfassung
+- OpenAI Chat Completions oder Anthropic Messages für Textaufgaben
 - Hosted via GitHub Pages
 
 ## Lokal entwickeln

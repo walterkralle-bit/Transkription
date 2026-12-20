@@ -119,19 +119,6 @@ button:disabled {
   min-height: 60px;
 }
 
-.key-card #key-collapsed {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-
-.key-badge {
-  color: var(--accent);
-  font-size: 0.95rem;
-  font-weight: 500;
-}
-
 button.ghost {
   margin-top: 0;
   background: transparent;
@@ -198,3 +185,45 @@ footer {
 footer a {
   color: var(--muted);
 }
+
+[hidden] { display: none !important; }
+:root { color-scheme: dark; }
+fieldset { min-width: 0; border: 0; margin: 0; padding: 0; }
+details summary { cursor: pointer; font-weight: 600; }
+#key-state { margin-left: .4rem; font-weight: 400; }
+#providers section { border-top: 1px solid var(--border); margin-top: 1rem; }
+.row, .tabs { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.row { justify-content: space-between; }
+.row h2, .row button, .tabs button { margin: 0; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.grid label, dialog label, #providers label { margin-top: .9rem; }
+#providers .row { justify-content: flex-start; margin-top: .6rem; }
+#providers input[type=checkbox] { accent-color: var(--accent); }
+select, input[type=text] {
+  width: 100%; padding: .65rem; background: #0b0b0d; color: var(--text);
+  border: 1px solid var(--border); border-radius: 8px; font: inherit;
+}
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.tabs { margin-bottom: 1rem; border-bottom: 1px solid var(--border); }
+.tabs button { border-radius: 0; background: transparent; color: var(--muted); border-bottom: 2px solid transparent; }
+.tabs button[aria-pressed=true], .tabs button:hover:not(:disabled) {
+  border-color: var(--accent); color: var(--accent); background: transparent;
+}
+#run { width: 100%; padding: .85rem; margin-top: 1rem; }
+#edit-context, #summary { margin-top: .75rem; }
+dialog { width: min(94vw, 600px); border-radius: 16px; background: var(--card); padding: 1.25rem; border: 1px solid var(--border); }
+dialog::backdrop { background: #000a; }
+#description { min-height: 5rem; }
+#delete-context { color: var(--danger); }
+#key-feedback, #feedback { font-size: .9rem; color: var(--accent); }
+#key-feedback:empty { margin: 0; }
+p, #summary { overflow-wrap: anywhere; }
+@media (max-width: 540px) {
+  main { padding: 1rem .7rem; }
+  .card, dialog { padding: .9rem; }
+  .grid { grid-template-columns: 1fr; gap: 0; }
+  input[type=password], textarea { font-size: 1rem; }
+  button { min-height: 42px; }
+}
+
+button { max-width: 100%; overflow-wrap: anywhere; }

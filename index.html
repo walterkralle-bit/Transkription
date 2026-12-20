@@ -9,35 +9,51 @@
 <body>
   <main>
     <h1>Transkriptions-App</h1>
-    <p class="lede">Direkt aufnehmen oder Datei hochladen → Transkript → KI-Zusammenfassung.</p>
+    <p class="lede">Gespräche festhalten und passend zum Thema auswerten.</p>
+    <fieldset id="controls">
+      <details class="card" id="keys">
+        <summary>API-Schlüssel <span class="hint" id="key-state"></span></summary>
+        <p class="hint">Audio geht an OpenAI Whisper. Für Prompts, Zusammenfassungen und Rückfragen wählst du das Textmodell. API-Nutzung kann Kosten verursachen.</p>
+        <div id="providers"></div>
+        <p class="hint">Neue Schlüssel gelten zunächst nur für diesen Tab. Dauerhafte Speicherung ist unverschlüsselt und für andere Seiten derselben Domain lesbar. Nur auf privaten Geräten verwenden.</p>
+        <p id="key-feedback" role="status"></p>
+      </details>
 
-    <section class="card key-card" id="key-section">
-      <div id="key-collapsed" hidden>
-        <span class="key-badge">✓ API-Key aktiviert</span>
-        <button id="edit-key" type="button" class="ghost">Ändern</button>
-      </div>
-      <div id="key-expanded">
-        <label for="api-key">OpenAI API-Key</label>
-        <input type="password" id="api-key" placeholder="sk-..." autocomplete="off" />
-        <button id="save-key" type="button">Speichern</button>
-        <p class="hint">Wird nur lokal im Browser (localStorage) gespeichert. Verlässt deinen Rechner nur als Authorization-Header an api.openai.com.</p>
-      </div>
-    </section>
+      <section class="card">
+        <div class="row"><h2>Auswertung</h2>
+          <button type="button" class="ghost" id="new-context">+ Neuer Bereich</button>
+        </div>
+        <div class="grid">
+          <div><label for="context">Bereich</label><select id="context"></select></div>
+          <div><label for="model">Textmodell</label><select id="model"></select></div>
+        </div>
+        <p id="context-info" class="hint"></p>
+        <button type="button" class="ghost" id="edit-context" hidden>Bereich bearbeiten</button>
+      </section>
 
-    <section class="card">
-      <label>Audio</label>
-      <div class="record-row">
-        <button id="record-btn" type="button" class="record">🎤 Aufnahme starten</button>
-        <span id="record-status" class="record-status"></span>
-      </div>
-      <p class="or-divider">– oder Datei hochladen –</p>
-      <input type="file" id="audio-file" accept="audio/*,.m4a,.mp3,.wav,.webm,.ogg,.flac,.mp4" />
-      <p id="source-hint" class="hint" hidden></p>
-      <p class="hint">Audiodateien bis 5 Stunden werden unterstützt, auch über 250 MB. Die Datei wird abschnittsweise im Browser verarbeitet und transkribiert. Unterstützt: MP3, M4A/MP4, WAV, WebM, Ogg und FLAC. Währenddessen die Seite geöffnet lassen.</p>
-      <button id="run" type="button" disabled>Transkribieren &amp; Zusammenfassen</button>
-    </section>
-
-    <section class="card status" id="status-card" hidden>
+      <section class="card">
+        <div class="tabs">
+          <button type="button" id="audio-tab" aria-pressed="true">Audio</button>
+          <button type="button" id="text-tab" aria-pressed="false">Text einfügen</button>
+        </div>
+        <div id="audio-panel">
+          <div class="record-row">
+            <button id="record-btn" type="button" class="record">🎤 Aufnahme starten</button>
+            <span id="record-status" class="record-status"></span>
+          </div>
+          <p class="or-divider">– oder Datei hochladen –</p>
+          <input type="file" id="audio-file" accept="audio/*,.m4a,.mp3,.wav,.webm,.ogg,.flac,.mp4" />
+          <p id="source-hint" class="hint" hidden></p>
+          <p class="hint">Audiodateien bis 5 Stunden werden unterstützt, auch über 250 MB. Die Datei wird abschnittsweise im Browser verarbeitet und transkribiert. Unterstützt: MP3, M4A/MP4, WAV, WebM, Ogg und FLAC. Währenddessen die Seite geöffnet lassen.</p>
+        </div>
+        <div id="text-panel" hidden>
+          <label for="source-text">Vorhandenes Transkript – ohne Audio-Upload</label>
+          <textarea id="source-text" rows="7" placeholder="Transkript hier einfügen …"></textarea>
+        </div>
+        <button id="run" type="button" disabled>Transkribieren &amp; Zusammenfassen</button>
+      </section>
+    </fieldset>
+    <section role="status" class="card status" id="status-card" hidden>
       <p id="status-text"></p>
       <progress id="progress" hidden></progress>
     </section>
@@ -45,11 +61,13 @@
     <section class="card output" id="transcript-card" hidden>
       <h2>Transkript</h2>
       <textarea id="transcript" rows="8" readonly></textarea>
-      <button id="copy-transcript" type="button">Kopieren</button>
+      <button id="reanalyze" type="button">Neu auswerten</button>
+      <button class="ghost" id="copy-transcript" type="button">Kopieren</button>
     </section>
 
     <section class="card output" id="summary-card" hidden>
       <h2>Zusammenfassung</h2>
+      <p class="hint" id="result-info"></p>
       <div id="summary"></div>
       <button id="copy-summary" type="button">Kopieren</button>
     </section>
@@ -57,15 +75,36 @@
     <section class="card followup-card" id="followup-card" hidden>
       <h2>Rückfragen / vergessene Punkte</h2>
       <p class="hint">Hier kannst du nachträgliche Fragen oder vergessene Inhalte als Text oder Sprachnachricht ergänzen.</p>
-      <textarea id="followup-text" rows="5" placeholder="Zum Beispiel: Bitte ergänze noch die genaue Heizlast / den Ort / den Preis..." ></textarea>
+      <p class="hint" id="followup-info"></p>
+      <textarea id="followup-text" rows="5" placeholder="Welche Punkte sind noch offen?" ></textarea>
       <div class="record-row">
         <button id="followup-record-btn" type="button" class="record">🎤 Rückfrage aufnehmen</button>
         <span id="followup-record-status" class="record-status"></span>
       </div>
       <p id="followup-source-hint" class="hint" hidden></p>
-      <button id="followup-run" type="button">Rückfrage transkribieren &amp; auswerten</button>
+      <button id="followup-run" type="button">Rückfrage auswerten</button>
     </section>
 
+    <dialog id="editor" aria-labelledby="editor-title">
+      <h2 id="editor-title">Neuer Bereich</h2>
+      <fieldset id="draft">
+        <label for="name">Name</label>
+        <input id="name" type="text" maxlength="70" placeholder="z. B. Projektbesprechung" autofocus />
+        <label for="description">Kurze Beschreibung</label>
+        <textarea id="description" rows="3" maxlength="2000" placeholder="Was ist wichtig? Zum Beispiel: Entscheidungen, Aufgaben mit Fristen und offene Fragen je Projekt."></textarea>
+        <button id="generate" type="button">Systemprompt generieren</button>
+        <p id="generation-info" class="hint"></p>
+        <label for="prompt">Systemprompt prüfen und bearbeiten</label>
+        <textarea id="prompt" rows="9" maxlength="16000" placeholder="KI-Entwurf prüfen oder eigenen Prompt schreiben …"></textarea>
+        <p class="hint">Erst beim Speichern wird dieser Bereich in diesem Browser hinterlegt und ausgewählt.</p>
+      </fieldset>
+      <p id="feedback" role="status"></p>
+      <div class="row">
+        <button id="save-context" type="button">Bereich speichern</button>
+        <button id="cancel" class="ghost" type="button">Abbrechen</button>
+        <button id="delete-context" class="ghost" type="button">Löschen</button>
+      </div>
+    </dialog>
     <footer>
       <a href="https://github.com/walterkralle-bit/Transkription" target="_blank" rel="noopener">GitHub</a>
     </footer>
